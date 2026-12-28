@@ -1,9 +1,11 @@
 """Step 2: DataSheet MCP Server exposing local datasets as MCP Resources."""
 
 import json
+from typing import Literal
 
 from mcp.server.mcpserver import MCPServer
 
+from analytics import build_vega_lite_spec, detect_anomalies as run_anomaly_detection
 from db import DataCatalog
 from sql_guard import SQLSecurityError
 
@@ -31,6 +33,62 @@ def query_data(sql: str, max_rows: int = 50) -> str:
         return json.dumps({"error": f"Security check blocked query: {exc}"})
     except Exception as exc:
         return json.dumps({"error": f"Query execution failed: {exc}"})
+
+
+@mcp.tool()
+def detect_anomalies(
+    dataset: str,
+    columns: list[str],
+    method: Literal["zscore", "isolation_forest"] = "zscore",
+    threshold: float = 3.0,
+    top_k: int = 10,
+) -> str:
+    """
+    Detect statistical anomalies on numeric columns locally (scipy zscore or
+    scikit-learn IsolationForest) and return summary stats + top anomalous rows.
+    """
+    try:
+        result = run_anomaly_detection(
+            catalog,
+            dataset=dataset,
+            columns=columns,
+            method=method,
+            threshold=threshold,
+            top_k=top_k,
+        )
+        return json.dumps(result, indent=2)
+    except Exception as exc:
+        return json.dumps({"error": f"Anomaly detection failed: {exc}"})
+
+
+@mcp.tool()
+def generate_chart_spec(
+    sql: str,
+    chart_type: Literal["bar", "line", "point", "area"],
+    x_field: str,
+    y_field: str,
+    color_field: str | None = None,
+    title: str = "DataSheet Chart",
+) -> str:
+    """
+    Execute a safe, AST-validated SQL query and return a Vega-Lite v5 JSON chart spec
+    that a UI or Claude Artifact can render directly.
+    """
+    try:
+        spec = build_vega_lite_spec(
+            catalog,
+            sql=sql,
+            chart_type=chart_type,
+            x_field=x_field,
+            y_field=y_field,
+            color_field=color_field,
+            title=title,
+        )
+        return json.dumps(spec, indent=2)
+    except SQLSecurityError as exc:
+        return json.dumps({"error": f"Security check blocked chart query: {exc}"})
+    except Exception as exc:
+        return json.dumps({"error": f"Chart generation failed: {exc}"})
 
 
 @mcp.resource("data://datasets")
