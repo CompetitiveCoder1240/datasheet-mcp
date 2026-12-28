@@ -5,6 +5,7 @@ import json
 from mcp.server.mcpserver import MCPServer
 
 from db import DataCatalog
+from sql_guard import SQLSecurityError
 
 mcp = MCPServer("datasheet-analyst")
 catalog = DataCatalog()
@@ -14,6 +15,22 @@ catalog = DataCatalog()
 def ping_analyst(message: str = "hello") -> str:
     """Verify the DataSheet MCP server is alive and responding."""
     return f"DataSheet Analyst MCP is online! Loaded datasets: {len(catalog.datasets)}. Message: {message}"
+
+
+@mcp.tool()
+def query_data(sql: str, max_rows: int = 50) -> str:
+    """
+    Execute a read-only DuckDB SQL SELECT query against loaded datasets.
+    Queries are AST-validated (no DROP/INSERT/COPY/file reads) and row-limited.
+    Check data://datasets and data://{dataset}/schema before writing SQL.
+    """
+    try:
+        result = catalog.execute_safe_sql(sql, max_rows=max_rows)
+        return json.dumps(result, indent=2)
+    except SQLSecurityError as exc:
+        return json.dumps({"error": f"Security check blocked query: {exc}"})
+    except Exception as exc:
+        return json.dumps({"error": f"Query execution failed: {exc}"})
 
 
 @mcp.resource("data://datasets")

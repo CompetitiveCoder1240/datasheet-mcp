@@ -9,6 +9,8 @@ from typing import Any
 
 import duckdb
 
+from sql_guard import validate_and_limit_sql
+
 DATA_DIR = Path(__file__).parent / "data"
 
 
@@ -123,5 +125,20 @@ class DataCatalog:
         return {
             "dataset": name,
             "sample_size": len(rows),
+            "rows": rows,
+        }
+
+    def execute_safe_sql(self, sql: str, max_rows: int = 100) -> dict[str, Any]:
+        """Validate SQL via AST, enforce row limits, and run on sandboxed DuckDB."""
+        safe_sql = validate_and_limit_sql(sql, max_rows=max_rows)
+        cursor = self.con.execute(safe_sql)
+        col_names = [desc[0] for desc in cursor.description]
+        rows = json.loads(
+            json.dumps([dict(zip(col_names, r)) for r in cursor.fetchall()], default=str)
+        )
+        return {
+            "validated_sql": safe_sql,
+            "row_count": len(rows),
+            "columns": col_names,
             "rows": rows,
         }
