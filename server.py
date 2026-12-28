@@ -109,5 +109,37 @@ def get_dataset_sample(dataset: str) -> str:
     return json.dumps(catalog.get_sample_rows(dataset, limit=5), indent=2)
 
 
+@mcp.prompt()
+def data_quality_audit(dataset: str) -> str:
+    """Run a structured data-quality audit workflow on a loaded dataset."""
+    return (
+        f"Perform a thorough data quality audit on dataset '{dataset}':\n"
+        f"1. Read `data://{dataset}/schema` and `data://{dataset}/sample`.\n"
+        f"2. Identify columns with high null_percentage, suspicious min/max values, or type mismatches.\n"
+        f"3. Use `query_data` to check for duplicate primary IDs or unexpected category distributions.\n"
+        f"4. Run `detect_anomalies` (zscore or isolation_forest) on key numeric columns.\n"
+        f"5. Summarize findings in a concise table with severity (High/Medium/Low) and suggested fixes."
+    )
+
+
+@mcp.prompt()
+def cohort_analysis(
+    dataset: str,
+    entity_col: str = "Customer Name",
+    date_col: str = "Date",
+    metric_col: str = "Price ($)",
+) -> str:
+    """Run a cohort retention and spend analysis workflow with a Vega-Lite chart."""
+    return (
+        f"Perform a cohort analysis on dataset '{dataset}' using entity='{entity_col}', "
+        f"date='{date_col}', and metric='{metric_col}':\n"
+        f"1. Read `data://{dataset}/schema` to verify column names and date range.\n"
+        f"2. Use `query_data` with a CTE that assigns each `{entity_col}` to their first-purchase month "
+        f"(cohort_month) and aggregates activity/revenue across subsequent months.\n"
+        f"3. Use `generate_chart_spec` (line or bar chart) to visualize cohort trends.\n"
+        f"4. Highlight top-performing cohorts and any notable drop-offs."
+    )
+
+
 if __name__ == "__main__":
     mcp.run(transport="stdio")
